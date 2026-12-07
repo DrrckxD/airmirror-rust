@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0a0c1c">
+<title>AirMirror</title>
+<style>
+:root{--blue:#0A84FF;--green:#30D158;--red:#FF453A;--text:#fff;--muted:rgba(235,235,245,.6);--glass:rgba(255,255,255,.09);--stroke:rgba(255,255,255,.16)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{background:#0a0c1c}
+body{margin:0}
+body{min-height:100vh;font:17px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;color:var(--text);overflow-x:hidden;-webkit-font-smoothing:antialiased}
+.bg{position:fixed;inset:0;z-index:-1;overflow:hidden;background:linear-gradient(180deg,#0a0c1c,#170a28)}
+.bg i{position:absolute;border-radius:50%;filter:blur(70px);opacity:.7;animation:drift 18s ease-in-out infinite alternate}
+.bg i:nth-child(1){width:75vw;height:75vw;background:#2f5bff;left:-20vw;top:-12vw}
+.bg i:nth-child(2){width:65vw;height:65vw;background:#a63cff;right:-25vw;top:32vh;animation-duration:23s}
+.bg i:nth-child(3){width:70vw;height:70vw;background:#00b89c;left:5vw;bottom:-30vw;animation-duration:27s}
+@keyframes drift{to{transform:translate(8vw,6vh) scale(1.12)}}
+main{max-width:560px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 28px) 16px calc(env(safe-area-inset-bottom) + 40px)}
+h1{font-size:34px;font-weight:700;margin:0;letter-spacing:.2px}
+.sub{color:var(--muted);margin:2px 0 22px;font-size:15px}
+.card{background:var(--glass);border:1px solid var(--stroke);border-radius:24px;padding:18px;margin-bottom:16px;
+  backdrop-filter:blur(30px) saturate(180%);-webkit-backdrop-filter:blur(30px) saturate(180%);
+  box-shadow:0 12px 32px rgba(0,0,0,.25),inset 0 1px 0 rgba(255,255,255,.2)}
+.card h2{font-size:20px;margin:0 0 4px;font-weight:600}
+.note{color:var(--muted);font-size:14px;margin:0 0 14px}
+.btn{display:block;width:100%;border:0;border-radius:14px;padding:15px;font:600 17px -apple-system,system-ui,sans-serif;color:#fff;background:var(--blue);text-align:center;text-decoration:none;cursor:pointer}
+.btn.sec{background:rgba(255,255,255,.14)}
+.btn:active,.chip:active{opacity:.7}
+.row{display:flex;align-items:center;gap:12px;padding:11px 0;border-top:.5px solid rgba(255,255,255,.1)}
+.list .row:first-child{border-top:0}
+.ic{width:40px;height:40px;border-radius:11px;background:rgba(255,255,255,.12);display:grid;place-items:center;flex:none;overflow:hidden}
+.ic img{width:100%;height:100%;object-fit:cover}
+.ic svg{width:20px;height:20px;stroke:#fff;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.meta{flex:1;min-width:0}
+.name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:16px}
+.size{color:var(--muted);font-size:13px}
+.bar{height:4px;border-radius:2px;background:rgba(255,255,255,.15);margin-top:6px;overflow:hidden}
+.bar b{display:block;height:100%;width:0;background:var(--blue);border-radius:2px;transition:width .2s}
+.ok .bar b{background:var(--green)} .bad .bar b{background:var(--red)}
+.chip{border:0;border-radius:999px;padding:7px 14px;font:600 14px -apple-system,system-ui,sans-serif;color:var(--blue);background:rgba(10,132,255,.18);text-decoration:none;flex:none;cursor:pointer}
+textarea{width:100%;min-height:96px;border-radius:14px;border:1px solid var(--stroke);background:rgba(255,255,255,.06);color:#fff;font:16px -apple-system,system-ui,sans-serif;padding:12px;resize:vertical;margin:0 0 10px;outline:none}
+textarea:focus{border-color:var(--blue)}
+.pctext{white-space:pre-wrap;word-break:break-word;background:rgba(255,255,255,.06);border-radius:14px;padding:12px;margin:0 0 10px;font-size:16px}
+.empty{color:var(--muted);font-size:15px;text-align:center;padding:8px 0}
+.seg{display:flex;background:rgba(118,118,128,.24);border-radius:10px;padding:2px;margin-bottom:16px}
+.seg button{flex:1;border:0;background:none;color:#fff;font:500 14px -apple-system,system-ui,sans-serif;padding:7px;border-radius:8px}
+.seg button.on{background:#636366;box-shadow:0 3px 8px rgba(0,0,0,.2);font-weight:600}
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 24px);transform:translate(-50%,30px);opacity:0;transition:.3s;padding:12px 20px;border-radius:999px;
+  background:rgba(40,40,52,.75);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border:1px solid var(--stroke);font-size:15px;pointer-events:none;white-space:nowrap}
+.toast.on{transform:translate(-50%,0);opacity:1}
+.locked{text-align:center;padding:40px 18px}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green);margin-right:6px;box-shadow:0 0 10px var(--green)}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<div class="bg"><i></i><i></i><i></i></div>
+<main>
+  <h1>AirMirror</h1>
+  <p class="sub"><span class="dot"></span><span id="dev">Terhubung ke PC</span></p>
+
+  <div id="locked" class="card locked hidden">
+    <h2>Link sudah kedaluwarsa</h2>
+    <p class="note">Buka AirMirror di PC, tab Pindah Data, lalu scan ulang QR-nya.</p>
+  </div>
+
+  <div id="app">
+    <div class="seg"><button class="on" data-t="send">Kirim ke PC</button><button data-t="recv">Dari PC</button><button data-t="text">Teks</button></div>
+
+    <section data-p="send">
+      <div class="card">
+        <h2>Kirim ke PC</h2>
+        <p class="note">Foto, video, atau file apa pun. Disimpan di folder AirMirror di PC.</p>
+        <label class="btn">Pilih foto atau file<input id="pick" type="file" multiple hidden></label>
+      </div>
+      <div class="card"><h2>Unggahan</h2><div id="ups" class="list"><p class="empty">Belum ada.</p></div></div>
+    </section>
+
+    <section data-p="recv" class="hidden">
+      <div class="card">
+        <h2>File di PC</h2>
+        <p class="note">Ketuk Simpan. Foto bisa dibuka lalu ditekan lama, pilih "Simpan ke Foto".</p>
+        <div id="files" class="list"><p class="empty">Memuat...</p></div>
+      </div>
+    </section>
+
+    <section data-p="text" class="hidden">
+      <div class="card">
+        <h2>Kirim teks ke PC</h2>
+        <textarea id="txt" placeholder="Tulis atau tempel teks..."></textarea>
+        <button id="sendTxt" class="btn">Kirim</button>
+      </div>
+      <div class="card">
+        <h2>Teks dari PC</h2>
+        <div id="pctext" class="pctext"></div>
+        <button id="copyPc" class="btn sec">Salin</button>
+      </div>
+    </section>
+  </div>
+</main>
+<div id="toast" class="toast"></div>
+<script>
+const K = new URLSearchParams(location.search).get('k') || '';
+const api = (p, extra) => p + '?k=' + encodeURIComponent(K) + (extra || '');
+const $ = id => document.getElementById(id);
+const fmt = n => n >= 1e9 ? (n/1e9).toFixed(2)+' GB' : n >= 1e6 ? (n/1e6).toFixed(1)+' MB' : n >= 1e3 ? Math.round(n/1e3)+' KB' : n+' B';
+const ICON = {
+  file:'<svg viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg>',
+  up:'<svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg>'
+};
+let toastT;
+function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),2000)}
+
+document.querySelectorAll('.seg button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.seg button').forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('section').forEach(s => s.classList.toggle('hidden', s.dataset.p !== b.dataset.t));
+  if (b.dataset.t !== 'send') refresh();
+});
+
+function el(tag, cls, text){const e=document.createElement(tag); if(cls) e.className=cls; if(text!=null) e.textContent=text; return e}
+
+// ---------- unggah ----------
+const queue = [];
+let busy = false;
+$('pick').onchange = e => {
+  const ups = $('ups');
+  if (ups.querySelector('.empty')) ups.innerHTML = '';
+  for (const f of e.target.files) {
+    const row = el('div','row'); const ic = el('div','ic'); ic.innerHTML = ICON.up;
+    const meta = el('div','meta'); const nm = el('div','name',f.name); const sz = el('div','size',fmt(f.size)+' · menunggu');
+    const bar = el('div','bar'); const b = el('b'); bar.appendChild(b);
+    meta.append(nm, sz, bar); row.append(ic, meta); ups.prepend(row);
+    queue.push({f, row, sz, b});
+  }
+  e.target.value = '';
+  next();
+};
+function next(){
+  if (busy || !queue.length) return;
+  busy = true;
+  const {f, row, sz, b} = queue.shift();
+  const x = new XMLHttpRequest();
+  x.open('POST', api('/api/upload', '&name=' + encodeURIComponent(f.name)));
+  x.upload.onprogress = ev => { if (ev.lengthComputable) { b.style.width = (ev.loaded/ev.total*100)+'%'; sz.textContent = fmt(ev.loaded)+' / '+fmt(ev.total); } };
+  x.onload = () => {
+    if (x.status === 200) { row.classList.add('ok'); b.style.width='100%'; sz.textContent = fmt(f.size)+' · terkirim'; toast('Terkirim ke PC'); }
+    else { row.classList.add('bad'); sz.textContent = 'Gagal ('+x.status+')'; if (x.status===403) lock(); }
+    busy = false; next();
+  };
+  x.onerror = () => { row.classList.add('bad'); b.style.width='100%'; sz.textContent='Gagal, cek Wi-Fi'; busy=false; next(); };
+  x.send(f);
+}
+
+// ---------- dari PC ----------
+let lastFiles = '', pcText = '';
+async function refresh(){
+  try {
+    const r = await fetch(api('/api/state'), {cache:'no-store'});
+    if (r.status === 403) return lock();
+    const s = await r.json();
+    $('dev').textContent = 'Terhubung ke ' + s.device;
+    pcText = s.text || '';
+    $('pctext').textContent = pcText || 'Belum ada teks dari PC.';
+    const key = JSON.stringify(s.files);
+    if (key === lastFiles) return;
+    lastFiles = key;
+    const box = $('files'); box.innerHTML = '';
+    if (!s.files.length) { box.appendChild(el('p','empty','Folder kosong. Di PC pilih "Kirim file ke iPhone".')); return; }
+    for (const f of s.files) {
+      const row = el('div','row'); const ic = el('div','ic');
+      if (f.image && !/\.hei[cf]$/i.test(f.name)) { const im = el('img'); im.loading='lazy'; im.src = api('/dl','&inline=1&name='+encodeURIComponent(f.name)); ic.appendChild(im); }
+      else ic.innerHTML = ICON.file;
+      const meta = el('div','meta'); meta.append(el('div','name',f.name), el('div','size',fmt(f.size)));
+      row.append(ic, meta);
+      if (f.image) { const v = el('a','chip','Buka'); v.href = api('/dl','&inline=1&name='+encodeURIComponent(f.name)); v.target='_blank'; row.appendChild(v); }
+      const a = el('a','chip','Simpan'); a.href = api('/dl','&name='+encodeURIComponent(f.name)); a.setAttribute('download', f.name);
+      row.appendChild(a); box.appendChild(row);
+    }
+  } catch (e) { /* jaringan putus sementara */ }
+}
+function lock(){ $('app').classList.add('hidden'); $('locked').classList.remove('hidden'); }
+
+// ---------- teks ----------
+$('sendTxt').onclick = async () => {
+  const t = $('txt').value; if (!t.trim()) return;
+  const r = await fetch(api('/api/text'), {method:'POST', body:t, headers:{'Content-Type':'text/plain;charset=utf-8'}}).catch(()=>null);
+  if (r && r.ok) { $('txt').value=''; toast('Teks terkirim'); } else toast('Gagal mengirim');
+};
+$('copyPc').onclick = () => {
+  if (!pcText) return;
+  // Clipboard API butuh HTTPS; di HTTP lokal pakai cara lama.
+  const ta = el('textarea'); ta.value = pcText; ta.setAttribute('readonly',''); ta.style.position='fixed'; ta.style.opacity='0';
+  document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, 1e6);
+  let ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
+  ta.remove(); toast(ok ? 'Disalin' : 'Tekan lama teksnya untuk menyalin');
+};
+
+refresh();
+setInterval(refresh, 2500);
+</script>
+</body>
+</html>
