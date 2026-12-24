@@ -55,6 +55,8 @@ pub struct App {
     /// foto/video yang sedang dipratinjau (path iPhone) dan gambar besarnya
     preview: Option<String>,
     preview_tex: Option<(String, Option<TextureHandle>)>,
+    #[cfg(debug_assertions)]
+    script: Option<crate::uitest::Script>,
 }
 
 impl App {
@@ -97,6 +99,8 @@ impl App {
             thumbs: HashMap::new(),
             preview: None,
             preview_tex: None,
+            #[cfg(debug_assertions)]
+            script: crate::uitest::Script::from_args(),
             cfg,
         };
         app.push_params();
@@ -199,7 +203,7 @@ impl App {
 
     /// Tiap 250 ms: lacak posisi video di jendela uxplay untuk hook mouse.
     fn tick(&mut self) {
-        if self.last_tick.elapsed() < Duration::from_millis(250) {
+        if self.last_tick.elapsed() < Duration::from_millis(240) {
             return;
         }
         self.last_tick = Instant::now();
@@ -227,7 +231,7 @@ impl App {
     }
 
     // ---------- header ----------
-    fn header(&mut self, ui: &mut Ui, t: f32) {
+    fn header(&mut self, ui: &mut Ui) {
         ui.add_space(26.0);
         ui.horizontal(|ui| {
             ui.vertical(|ui| {
@@ -251,8 +255,7 @@ impl App {
                 let (r, _) = ui.allocate_exact_size(size, Sense::hover());
                 let r = r.translate(vec2(0.0, 10.0));
                 ui.painter().rect_filled(r, size.y / 2.0, col.gamma_multiply(0.2));
-                let pulse = 0.5 + 0.5 * (t * 4.0).sin();
-                ui.painter().circle_filled(r.left_center() + vec2(11.0, 0.0), 3.5, col.gamma_multiply(0.5 + 0.5 * pulse));
+                ui.painter().circle_filled(r.left_center() + vec2(11.0, 0.0), 3.5, col);
                 ui.painter().galley(r.left_center() + vec2(19.0, -g.size().y / 2.0), g, col);
             });
         });
@@ -260,17 +263,16 @@ impl App {
     }
 
     // ---------- tab Mirror ----------
-    fn ui_mirror(&mut self, d: &mut Deck, t: f32) {
+    fn ui_mirror(&mut self, d: &mut Deck) {
         let (dot, status, sub, btn, btn_col) = match self.mirror.state {
-            ConnState::Idle => (muted(), "Tidak aktif", "Tekan Mulai untuk membuat PC ini terlihat di iPhone.", "Mulai", BLUE),
-            ConnState::Waiting => (AMBER, "Menunggu iPhone", "Siap. Pilih perangkat ini di Screen Mirroring.", "Berhenti", RED),
-            ConnState::Streaming => (GREEN, "Terhubung", "iPhone sedang di-mirror.", "Berhenti", RED),
+            ConnState::Idle => (muted(), "Tidak aktif", "Tekan Mulai untuk membuat PC ini terlihat di iPhone.", "Mulai", BLUE_FILL),
+            ConnState::Waiting => (AMBER, "Menunggu iPhone", "Siap. Pilih perangkat ini di Screen Mirroring.", "Berhenti", RED_FILL),
+            ConnState::Streaming => (GREEN, "Terhubung", "iPhone sedang di-mirror.", "Berhenti", RED_FILL),
         };
-        let pulse = if self.mirror.state == ConnState::Idle { 0.0 } else { (t * 1.2).fract() };
         let mut clicked = false;
         card(d.ui(), |ui| {
             ui.horizontal(|ui| {
-                status_dot(ui, dot, pulse);
+                status_dot(ui, dot);
                 ui.label(RichText::new(status).font(sb(21.0)).color(TEXT));
             });
             ui.label(RichText::new(sub).font(body(14.0)).color(muted()));
@@ -297,9 +299,9 @@ impl App {
             {
                 ui.horizontal(|ui| {
                     let (r, _) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::hover());
-                    ui.painter().circle_filled(r.center(), 11.0, rgba(10, 132, 255, 60));
-                    ui.painter().text(r.center(), Align2::CENTER_CENTER, (i + 1).to_string(), sb(12.0), BLUE);
-                    ui.label(RichText::new(s).font(body(14.0)).color(TEXT));
+                    ui.painter().circle_filled(r.center(), 11.0, Color32::from_black_alpha(110));
+                    ui.painter().text(r.center(), Align2::CENTER_CENTER, (i + 1).to_string(), sb(12.0), TEXT);
+                    wrapped(ui, RichText::new(s).font(body(14.0)).color(TEXT));
                 });
             }
             note(ui, &format!("IP PC ini: {}", self.ip));
@@ -309,12 +311,18 @@ impl App {
         card(d.ui(), |ui| {
             title(ui, "Pengaturan");
             ui.add_space(2.0);
-            row(ui, "Nama perangkat", |ui| {
-                let r = ui.add(TextEdit::singleline(&mut self.cfg.name).desired_width(190.0).margin(vec2(10.0, 7.0)));
-                if r.changed() {
-                    self.dirty = true;
-                    *self.xfer.device.lock().unwrap() = self.cfg.name.clone();
-                }
+            ui.horizontal(|ui| {
+                ui.set_min_height(38.0);
+                let name = label(ui, "Nama perangkat");
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let r = ui
+                        .add(TextEdit::singleline(&mut self.cfg.name).desired_width(190.0).margin(vec2(10.0, 7.0)))
+                        .labelled_by(name.id);
+                    if r.changed() {
+                        self.dirty = true;
+                        *self.xfer.device.lock().unwrap() = self.cfg.name.clone();
+                    }
+                });
             });
             sep(ui);
             label(ui, "Resolusi");
@@ -332,11 +340,11 @@ impl App {
                 self.dirty |= segmented(ui, "fps", &mut self.cfg.fps, &[("30", "30 fps"), ("60", "60 fps")], 150.0);
             });
             sep(ui);
-            row(ui, "Fullscreen", |ui| self.dirty |= toggle(ui, &mut self.cfg.fullscreen).changed());
+            row(ui, "Fullscreen", |ui| self.dirty |= toggle(ui, "Fullscreen", &mut self.cfg.fullscreen).changed());
             sep(ui);
-            row(ui, "Suara", |ui| self.dirty |= toggle(ui, &mut self.cfg.audio).changed());
+            row(ui, "Suara", |ui| self.dirty |= toggle(ui, "Suara", &mut self.cfg.audio).changed());
             sep(ui);
-            row(ui, "Rekam ke MP4", |ui| self.dirty |= toggle(ui, &mut self.cfg.record).changed());
+            row(ui, "Rekam ke MP4", |ui| self.dirty |= toggle(ui, "Rekam ke MP4", &mut self.cfg.record).changed());
             if self.cfg.record {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(&self.cfg.recdir).font(body(13.0)).color(muted()));
@@ -437,12 +445,12 @@ impl App {
         card(d.ui(), |ui| {
             title(ui, "iPhone lewat kabel");
             ui.horizontal(|ui| {
-                status_dot(ui, if dev.is_some() { GREEN } else { white(90) }, 0.0);
+                status_dot(ui, if dev.is_some() { GREEN } else { white(90) });
                 let t = match &dev {
                     Some(d) => format!("{} · iOS {}", d.name, d.version),
                     None => "Belum ada iPhone tersambung".into(),
                 };
-                ui.label(RichText::new(t).font(body(14.5)).color(if dev.is_some() { TEXT } else { muted() }));
+                wrapped(ui, RichText::new(t).font(body(14.5)).color(if dev.is_some() { TEXT } else { muted() }));
             });
             if dev.is_none() && !err.is_empty() {
                 note(ui, &err);
@@ -453,17 +461,17 @@ impl App {
                     WdaState::Starting => (AMBER, if step.is_empty() { "Memulai...".to_string() } else { step.clone() }),
                     WdaState::Off => (white(90), "WebDriverAgent belum berjalan".to_string()),
                 };
-                status_dot(ui, c, 0.0);
-                ui.label(RichText::new(t).font(body(14.5)).color(if state == WdaState::Off { muted() } else { TEXT }));
+                status_dot(ui, c);
+                wrapped(ui, RichText::new(t).font(body(14.5)).color(if state == WdaState::Off { muted() } else { TEXT }));
             });
             ui.add_space(4.0);
             match state {
-                WdaState::Off => start = button(ui, "Mulai kontrol kabel", BLUE, dev.is_some()).clicked(),
+                WdaState::Off => start = button(ui, "Mulai kontrol kabel", BLUE_FILL, dev.is_some()).clicked(),
                 WdaState::Starting => {
-                    button(ui, "Memulai...", BLUE, false);
+                    button(ui, "Memulai...", BLUE_FILL, false);
                 }
                 WdaState::Running => {
-                    open_view = button(ui, "Buka layar iPhone", BLUE, true).clicked();
+                    open_view = button(ui, "Buka layar iPhone", BLUE_FILL, true).clicked();
                     ui.add_space(2.0);
                     stop = button2(ui, "Hentikan", true).clicked();
                 }
@@ -483,7 +491,7 @@ impl App {
         let running = state == WdaState::Running;
         card(d.ui(), |ui| {
             title(ui, "Kendalikan");
-            row(ui, "Klik di jendela AirPlay", |ui| hook_changed = toggle(ui, &mut self.ctl_on).changed());
+            row(ui, "Klik di jendela AirPlay", |ui| hook_changed = toggle(ui, "Klik di jendela AirPlay", &mut self.ctl_on).changed());
             note(ui, "Klik, geser, dan scroll di jendela mirror AirPlay diteruskan ke iPhone lewat kabel. Atau pakai \"Buka layar iPhone\" yang tidak butuh AirPlay/Wi-Fi.");
             ui.add_space(4.0);
             ui.columns(2, |c| {
@@ -545,13 +553,13 @@ impl App {
         card(d.ui(), |ui| {
             title(ui, "Lewat kabel USB");
             ui.horizontal(|ui| {
-                status_dot(ui, if dev.is_some() { GREEN } else { white(90) }, 0.0);
+                status_dot(ui, if dev.is_some() { GREEN } else { white(90) });
                 let t = match &dev {
                     Some(d) => format!("{} · iOS {}", d.name, d.version),
                     None if !has_tool => "go-ios tidak ditemukan di folder tools".into(),
                     None => "Colok iPhone, buka kunci, ketuk \"Percayai\"".into(),
                 };
-                ui.label(RichText::new(t).font(body(14.5)).color(if dev.is_some() { TEXT } else { muted() }));
+                wrapped(ui, RichText::new(t).font(body(14.5)).color(if dev.is_some() { TEXT } else { muted() }));
             });
             if dev.is_none() {
                 let e = sh.list_error.lock().unwrap().clone();
@@ -566,7 +574,7 @@ impl App {
                 progress_spin(ui, self.t0.elapsed().as_secs_f32());
                 cancel = button2(ui, "Batalkan", true).clicked();
             } else {
-                pick = button(ui, "Pilih foto & video...", BLUE, dev.is_some()).clicked();
+                pick = button(ui, "Pilih foto & video...", BLUE_FILL, dev.is_some()).clicked();
                 ui.add_space(2.0);
                 import = button2(ui, "Salin semua yang belum ada di PC", dev.is_some()).clicked();
             }
@@ -578,12 +586,17 @@ impl App {
                 note(ui, "File masuk ke app yang mendukung berbagi file (misalnya VLC, Documents) dan muncul di app Files > Di iPhone saya.");
                 load = button2(ui, if loading { "Memuat daftar app..." } else { "Muat daftar app" }, dev.is_some() && !loading).clicked();
             } else {
-                for (id, name) in apps.iter().take(10) {
-                    if check_row(ui, name, self.cfg.usb_app == *id).clicked() {
-                        self.cfg.usb_app = id.clone();
-                        self.dirty = true;
-                    }
-                }
+                note(ui, &format!("{} app bisa menerima file. Pilih satu:", apps.len()));
+                ui.push_id("usb_apps", |ui| {
+                    ScrollArea::vertical().max_height(300.0).auto_shrink([false, true]).show(ui, |ui| {
+                        for (id, name) in &apps {
+                            if check_row(ui, name, self.cfg.usb_app == *id).clicked() {
+                                self.cfg.usb_app = id.clone();
+                                self.dirty = true;
+                            }
+                        }
+                    });
+                });
                 ui.add_space(4.0);
                 let ok = dev.is_some() && !pushing && apps.iter().any(|a| a.0 == self.cfg.usb_app);
                 let t = if pushing { if progress.is_empty() { "Mengirim..." } else { &progress } } else { "Pilih file & kirim..." };
@@ -684,7 +697,7 @@ impl App {
         }
         let opening = sh.opening.load(SeqCst);
         let mut budget = 16; // thumbnail yang di-decode per frame
-        let bg = Color32::from_rgb(16, 16, 28);
+        let bg = Color32::from_rgb(20, 20, 20);
 
         ctx.show_viewport_immediate(
             ViewportId::from_hash_of("usb_picker"),
@@ -721,16 +734,16 @@ impl App {
                         } else {
                             ui.label(RichText::new(format!("{n_sel} dipilih")).font(sb(15.0)).color(TEXT));
                             ui.add_space(14.0);
-                            toggle(ui, &mut self.picker_live);
+                            toggle(ui, "Ikut video Live Photo", &mut self.picker_live);
                             ui.label(RichText::new("Ikut video Live Photo").font(body(13.5)).color(muted()));
                         }
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             let t = if importing { "Menyalin...".to_string() } else { format!("Salin {n_sel} ke PC") };
-                            copy = button_sized(ui, &t, BLUE, n_sel > 0 && !importing, 200.0, 44.0, 15.0).clicked();
+                            copy = button_sized(ui, &t, BLUE_FILL, n_sel > 0 && !importing, 200.0, 44.0, 15.0).clicked();
                         });
                     });
                 });
-                CentralPanel::default().frame(Frame::none().fill(Color32::from_rgb(10, 10, 18)).inner_margin(Margin::same(12.0))).show(ctx, |ui| {
+                CentralPanel::default().frame(Frame::none().fill(Color32::from_rgb(12, 12, 12)).inner_margin(Margin::same(12.0))).show(ctx, |ui| {
                     if let Some(pi) = preview_idx {
                         let tex = self.preview_tex.as_ref().and_then(|t| t.1.clone());
                         let sel = self.picker_sel.contains(&items[pi].remote);
@@ -868,7 +881,7 @@ impl App {
             ViewportId::from_hash_of("usb_screen"),
             ViewportBuilder::default().with_title("Layar iPhone (kabel)").with_inner_size([400.0, 820.0]).with_min_inner_size([240.0, 400.0]),
             |ctx, _class| {
-                CentralPanel::default().frame(Frame::none().fill(Color32::from_rgb(8, 8, 14))).show(ctx, |ui| {
+                CentralPanel::default().frame(Frame::none().fill(Color32::from_rgb(10, 10, 10))).show(ctx, |ui| {
                     let full = ui.available_rect_before_wrap();
                     let bar_h = 52.0;
                     let area = Rect::from_min_max(full.min, pos2(full.max.x, full.max.y - bar_h));
@@ -957,8 +970,8 @@ impl App {
             title(ui, "Koneksi");
             let line = |ui: &mut Ui, ok: bool, text: String| {
                 ui.horizontal(|ui| {
-                    status_dot(ui, if ok { GREEN } else { white(90) }, 0.0);
-                    ui.label(RichText::new(text).font(body(14.5)).color(if ok { TEXT } else { muted() }));
+                    status_dot(ui, if ok { GREEN } else { white(90) });
+                    wrapped(ui, RichText::new(text).font(body(14.5)).color(if ok { TEXT } else { muted() }));
                 });
             };
             line(ui, usb, format!("ESP32 (USB): {}", if usb { format!("terhubung di {port}") } else { "belum terhubung".into() }));
@@ -974,7 +987,7 @@ impl App {
         let mut calibrate = false;
         card(d.ui(), |ui| {
             title(ui, "Kontrol");
-            row(ui, "Aktifkan di jendela mirror", |ui| ctl_changed = toggle(ui, &mut self.ctl_on).changed());
+            row(ui, "Aktifkan di jendela mirror", |ui| ctl_changed = toggle(ui, "Aktifkan di jendela mirror", &mut self.ctl_on).changed());
             note(ui, "Klik = tap, tahan lalu geser = swipe, scroll mouse = scroll.");
             ui.add_space(6.0);
             sep(ui);
@@ -1008,14 +1021,19 @@ impl App {
             }
             note(ui, "Lebih cepat = lebih sedikit delay.");
             ui.add_space(6.0);
+            let mut cal_label = None;
             ui.horizontal(|ui| {
-                label(ui, "Kalibrasi");
+                cal_label = Some(label(ui, "Kalibrasi").id);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.label(RichText::new(format!("x{:.2}", self.cfg.scale)).font(sb(15.0)).color(BLUE));
+                    ui.label(RichText::new(format!("x{:.2}", self.cfg.scale)).font(sb(15.0)).color(TEXT));
                 });
             });
             ui.spacing_mut().slider_width = ui.available_width() - 4.0;
-            let r = ui.add(Slider::new(&mut self.cfg.scale, 0.1..=6.0).show_value(false));
+            let mut r = ui.add(Slider::new(&mut self.cfg.scale, 0.1..=6.0).show_value(false));
+            if let Some(id) = cal_label {
+                r = r.labelled_by(id);
+            }
+            focus_ring(ui, &r, r.rect, 6.0);
             if r.changed() {
                 self.cfg.scale = (self.cfg.scale * 100.0).round() / 100.0;
                 self.cfg.scales.insert(self.cfg.speed.clone(), self.cfg.scale);
@@ -1024,16 +1042,21 @@ impl App {
             }
             ui.add_space(4.0);
             let txt = if calibrating { "Mengkalibrasi... jangan sentuh mouse" } else { "Kalibrasi otomatis" };
-            calibrate = button(ui, txt, BLUE, !calibrating).clicked();
+            calibrate = button(ui, txt, BLUE_FILL, !calibrating).clicked();
             ui.add_space(2.0);
+            // firmware ESP32 hanya menjalankan perintah ini kalau iPhone juga sudah tersambung ke mouse-nya
+            let ready = usb && phone_ok;
             ui.columns(2, |c| {
-                if button2(&mut c[0], "Tes: tap di tengah", true).clicked() {
+                if button2(&mut c[0], "Tes: tap di tengah", ready).clicked() {
                     self.phone.send(Cmd::TestTap);
                 }
-                if button2(&mut c[1], "Home ulang kursor", true).clicked() {
+                if button2(&mut c[1], "Home ulang kursor", ready).clicked() {
                     self.phone.send(Cmd::Home);
                 }
             });
+            if !ready {
+                note(ui, "Dua tombol ini aktif setelah ESP32 dan iPhone terhubung.");
+            }
         });
 
         if ctl_changed {
@@ -1079,7 +1102,7 @@ impl App {
         let mut copy_url = false;
         card(d.ui(), |ui| {
             title(ui, "Berbagi lewat Wi-Fi");
-            row(ui, "Aktifkan", |ui| toggled = toggle(ui, &mut on).changed());
+            row(ui, "Aktifkan", |ui| toggled = toggle(ui, "Aktifkan berbagi lewat Wi-Fi", &mut on).changed());
             if let (Some(s), Some(qr)) = (&self.server, &self.qr) {
                 ui.add_space(6.0);
                 ui.vertical_centered(|ui| {
@@ -1123,7 +1146,7 @@ impl App {
             ui.label(RichText::new(&self.cfg.share_dir).font(body(13.0)).color(muted()));
             note(ui, "File dari iPhone disimpan di sini. Semua file di folder ini bisa diambil dari iPhone.");
             ui.add_space(2.0);
-            send_files = button(ui, "Kirim file ke iPhone...", BLUE, true).clicked();
+            send_files = button(ui, "Kirim file ke iPhone...", BLUE_FILL, true).clicked();
             ui.add_space(2.0);
             ui.columns(2, |c| {
                 open = button2(&mut c[0], "Buka folder", true).clicked();
@@ -1153,14 +1176,15 @@ impl App {
         let mut send_text = false;
         let mut copy: Option<String> = None;
         card(d.ui(), |ui| {
-            title(ui, "Teks & clipboard");
+            let head = title(ui, "Teks & clipboard");
             ui.add(
                 TextEdit::multiline(&mut self.pc_text)
-                    .hint_text("Tulis teks untuk iPhone...")
+                    .hint_text(RichText::new("Tulis teks untuk iPhone...").color(muted()))
                     .desired_rows(3)
                     .desired_width(f32::INFINITY)
                     .margin(vec2(10.0, 8.0)),
-            );
+            )
+            .labelled_by(head.id);
             ui.columns(2, |c| {
                 send_text = button2(&mut c[0], "Kirim ke iPhone", !self.pc_text.trim().is_empty()).clicked();
                 if button2(&mut c[1], "Tempel clipboard", true).clicked() {
@@ -1265,11 +1289,24 @@ impl NoWindow for std::process::Command {
 }
 
 impl eframe::App for App {
+    #[cfg(debug_assertions)]
+    fn raw_input_hook(&mut self, ctx: &Context, input: &mut RawInput) {
+        if input.viewport_id != ViewportId::ROOT {
+            return;
+        }
+        match self.script.as_mut().and_then(|s| s.feed(ctx, input)).as_deref() {
+            Some("apps") => {
+                *self.usb.sh.apps.lock().unwrap() = (1..=25).map(|i| (format!("id.contoh.{i}"), format!("App contoh {i}"))).collect()
+            }
+            Some("state") => eprintln!("tab={} cfg={}", self.tab, serde_json::to_string(&self.cfg).unwrap_or_default()),
+            _ => {}
+        }
+    }
+
     fn update(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
-        let t = self.t0.elapsed().as_secs_f32();
         self.mirror.poll();
         self.tick();
-        glass::background(ctx, &self.blob, t);
+        glass::background(ctx, &self.blob);
 
         CentralPanel::default().frame(Frame::none().inner_margin(Margin::symmetric(16.0, 0.0))).show(ctx, |ui| {
             ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
@@ -1283,15 +1320,15 @@ impl eframe::App for App {
                     ui.add_space(pad);
                     ui.vertical(|ui| {
                         ui.set_width(content_w);
-                        self.header(ui, t);
+                        self.header(ui);
                         let tab = self.tab;
                         let draw = |me: &mut Self, d: &mut Deck| match tab {
                             TAB_CONTROL => me.ui_control(d),
                             TAB_DATA => me.ui_data(d),
-                            _ => me.ui_mirror(d, t),
+                            _ => me.ui_mirror(d),
                         };
                         if n == 1 {
-                            draw(self, &mut Deck { cols: std::slice::from_mut(ui) });
+                            draw(self, &mut Deck { cols: std::slice::from_mut(ui), width: content_w });
                         } else {
                             // kolom dibuat manual (bukan ui.columns) supaya teks tetap rata kiri, tidak diregangkan
                             let col_w = (content_w - gap * (n as f32 - 1.0)) / n as f32;
@@ -1302,7 +1339,7 @@ impl eframe::App for App {
                                     ui.new_child(UiBuilder::new().id_salt(("deck_col", i)).max_rect(r).layout(Layout::top_down(Align::Min)))
                                 })
                                 .collect();
-                            draw(self, &mut Deck { cols: &mut cols });
+                            draw(self, &mut Deck { cols: &mut cols, width: col_w });
                             let bottom = cols.iter().map(|c| c.min_rect().bottom()).fold(top.y, f32::max);
                             ui.allocate_space(vec2(content_w, bottom - top.y));
                         }
@@ -1338,7 +1375,10 @@ impl eframe::App for App {
             config::save(&self.cfg);
             self.dirty = false;
         }
-        ctx.request_repaint_after(Duration::from_millis(33));
+        // Latar diam, jadi cukup gambar ulang berkala untuk membaca log dan status perangkat.
+        // Transisi dan input memicu gambar ulangnya sendiri; toast butuh lebih rapat untuk memudar.
+        let next = if self.toast.is_some() { 33 } else { 260 };
+        ctx.request_repaint_after(Duration::from_millis(next));
     }
 }
 
@@ -1419,16 +1459,19 @@ fn picker_cell(ui: &mut Ui, it: &usb::Item, tex: Option<&TextureHandle>, sel: bo
     }
     // tombol "Lihat" muncul saat kursor di atas kotak
     let mut view = false;
-    if resp.hovered() {
-        let g = p.layout_no_wrap("Lihat".into(), sb(11.5), Color32::WHITE);
+    if resp.hovered() || resp.has_focus() {
+        // lewat keyboard: Spasi memilih, V membuka preview
+        let g = p.layout_no_wrap(if resp.has_focus() { "Lihat (V)" } else { "Lihat" }.into(), sb(11.5), Color32::WHITE);
         let sz = g.size() + vec2(16.0, 8.0);
         let br = Rect::from_min_size(rect.left_top() + vec2(6.0, 6.0), sz);
         let over = ui.input(|i| i.pointer.hover_pos()).is_some_and(|p| br.contains(p));
-        p.rect_filled(br, sz.y / 2.0, if over { BLUE } else { Color32::from_black_alpha(160) });
+        p.rect_filled(br, sz.y / 2.0, if over { BLUE_FILL } else { Color32::from_black_alpha(160) });
         p.galley(br.center() - g.size() / 2.0, g, Color32::WHITE);
-        view = resp.clicked() && resp.interact_pointer_pos().is_some_and(|p| br.contains(p));
+        view = (resp.clicked() && resp.interact_pointer_pos().is_some_and(|p| br.contains(p)))
+            || (resp.has_focus() && ui.input(|i| i.key_pressed(Key::V)));
     }
-    (resp.on_hover_text(&it.name).on_hover_cursor(CursorIcon::PointingHand), view)
+    let resp = finish(ui, resp, rect.shrink(4.0), 6.0, true, || WidgetInfo::selected(WidgetType::Checkbox, true, sel, &it.name));
+    (resp.on_hover_text(&it.name), view)
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -1473,7 +1516,8 @@ fn preview_ui(ui: &mut Ui, it: &usb::Item, tex: Option<&TextureHandle>, sel: boo
     if it.video {
         let c = area.center();
         let r = Rect::from_center_size(c, vec2(76.0, 76.0));
-        let resp = ui.interact(r, Id::new("pv_play"), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+        let resp = ui.interact(r, Id::new("pv_play"), Sense::click());
+        let resp = finish(ui, resp, r, 38.0, true, || WidgetInfo::labeled(WidgetType::Button, true, "Putar video"));
         p.circle_filled(c, 38.0, Color32::from_black_alpha(if resp.hovered() { 200 } else { 150 }));
         p.add(Shape::convex_polygon(
             vec![c + vec2(-10.0, -16.0), c + vec2(18.0, 0.0), c + vec2(-10.0, 16.0)],
@@ -1492,7 +1536,9 @@ fn preview_ui(ui: &mut Ui, it: &usb::Item, tex: Option<&TextureHandle>, sel: boo
         }
         let c = if left { area.left_center() + vec2(30.0, 0.0) } else { area.right_center() - vec2(30.0, 0.0) };
         let r = Rect::from_center_size(c, vec2(44.0, 44.0));
-        let resp = ui.interact(r, Id::new(("pv_nav", left)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+        let resp = ui.interact(r, Id::new(("pv_nav", left)), Sense::click());
+        let name = if left { "Sebelumnya" } else { "Berikutnya" };
+        let resp = finish(ui, resp, r, 22.0, true, || WidgetInfo::labeled(WidgetType::Button, true, name));
         p.circle_filled(c, 22.0, Color32::from_black_alpha(if resp.hovered() { 210 } else { 140 }));
         let d = if left { -1.0 } else { 1.0 };
         p.add(eframe::egui::epaint::PathShape::line(
@@ -1522,22 +1568,24 @@ fn preview_ui(ui: &mut Ui, it: &usb::Item, tex: Option<&TextureHandle>, sel: boo
             act = Some(Pv::Open);
         }
         ui.add_space(6.0);
-        let (t, c) = if sel { ("✓ Dipilih", BLUE) } else { ("Pilih", white(26)) };
+        let (t, c) = if sel { ("✓ Dipilih", BLUE_FILL) } else { ("Pilih", white(26)) };
         if button_sized(ui, t, c, true, 120.0, 38.0, 14.0).clicked() {
             act = Some(Pv::Toggle);
         }
     });
-    // keyboard: ← → pindah, Spasi pilih, Enter buka, Esc kembali
+    // keyboard: ← → pindah, Spasi pilih, Enter buka, Esc kembali.
+    // Kalau sebuah tombol sedang fokus, Spasi dan Enter milik tombol itu.
+    let on_button = ui.memory(|m| m.focused().is_some());
     ui.input(|i| {
         if i.key_pressed(Key::ArrowLeft) && idx > 0 {
             act = Some(Pv::Prev);
         } else if i.key_pressed(Key::ArrowRight) && idx + 1 < total {
             act = Some(Pv::Next);
-        } else if i.key_pressed(Key::Space) {
+        } else if i.key_pressed(Key::Space) && !on_button {
             act = Some(Pv::Toggle);
         } else if i.key_pressed(Key::Escape) {
             act = Some(Pv::Close);
-        } else if i.key_pressed(Key::Enter) && !opening {
+        } else if i.key_pressed(Key::Enter) && !opening && !on_button {
             act = Some(Pv::Open);
         }
     });
@@ -1549,6 +1597,8 @@ fn preview_ui(ui: &mut Ui, it: &usb::Item, tex: Option<&TextureHandle>, sel: boo
 /// jadi tampilan menyesuaikan lebar jendela: 1 kolom saat sempit, 2-3 kolom saat lebar/fullscreen.
 pub struct Deck<'a> {
     cols: &'a mut [Ui],
+    /// lebar tetap tiap kolom
+    width: f32,
 }
 
 impl Deck<'_> {
@@ -1556,6 +1606,8 @@ impl Deck<'_> {
         let i = (0..self.cols.len())
             .min_by(|&a, &b| self.cols[a].cursor().top().total_cmp(&self.cols[b].cursor().top()))
             .unwrap_or(0);
+        // satu kartu yang isinya kepanjangan tidak boleh ikut melebarkan kartu-kartu di bawahnya
+        self.cols[i].set_max_width(self.width);
         &mut self.cols[i]
     }
 }

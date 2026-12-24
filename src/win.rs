@@ -12,6 +12,16 @@ use windows_sys::Win32::Graphics::Gdi::*;
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
+/// Setelan Windows "Efek animasi" (Aksesibilitas > Efek visual), dibaca sekali saat mulai.
+pub fn animations_enabled() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let mut v: BOOL = 1;
+        let ok = unsafe { SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, (&mut v as *mut BOOL).cast(), 0) };
+        ok == 0 || v != 0
+    })
+}
+
 pub fn windows_of_pid(pid: u32) -> Vec<HWND> {
     unsafe extern "system" fn cb(hwnd: HWND, lp: LPARAM) -> BOOL {
         let data = &mut *(lp as *mut (u32, Vec<HWND>));

@@ -10,6 +10,8 @@ mod mirror;
 mod phone;
 mod screen;
 mod transfer;
+#[cfg(debug_assertions)]
+mod uitest;
 mod usb;
 mod wda;
 mod win;
